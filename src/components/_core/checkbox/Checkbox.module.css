@@ -1,4 +1,7 @@
 .checkbox {
+  /* Contains Ark's absolutely positioned hidden input; otherwise it escapes a scrolling list and
+     stretches the nearest positioned ancestor (e.g. a drawer gets a second scrollbar). */
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -50,6 +53,10 @@
 
 .checkbox-indicator {
   display: flex;
+}
+
+.checkbox-indicator[hidden] {
+  display: none;
 }
 
 .checkbox-indicator svg {

@@ -1,7 +1,8 @@
 .songs {
   display: flex;
   flex-direction: column;
-  max-height: 45vh;
+  /* Shrinks to whatever height the drawer has left, so only the list scrolls, not the drawer too. */
+  min-height: 0;
   margin: 0;
   padding: 0 var(--space-xs);
   overflow-y: auto;
