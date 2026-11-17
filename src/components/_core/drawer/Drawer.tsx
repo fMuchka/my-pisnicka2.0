@@ -2,6 +2,7 @@ import { Drawer as ArkDrawer } from '@ark-ui/react/drawer';
 import { Portal } from '@ark-ui/react/portal';
 import { XIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useKeyboardInset } from '../../../hooks/useKeyboardInset';
 import { classNames } from '../../../lib/classNames';
 import styles from './Drawer.module.css';
 import type { Icon } from '../types';
@@ -26,6 +27,8 @@ export default function Drawer({
   titleIcon: TitleIcon,
   children,
 }: Readonly<DrawerProps>) {
+  const keyboardInset = useKeyboardInset(open);
+
   return (
     <ArkDrawer.Root
       closeOnEscape={!keepOpen}
@@ -35,7 +38,10 @@ export default function Drawer({
     >
       <Portal>
         {!hideBackdrop && <ArkDrawer.Backdrop className={styles.backdrop} />}
-        <ArkDrawer.Positioner className={styles.positioner}>
+        <ArkDrawer.Positioner
+          className={styles.positioner}
+          style={{ paddingBottom: keyboardInset }}
+        >
           <ArkDrawer.Content
             className={classNames(styles.content, hideBackdrop && styles.contentCard)}
             data-testid="drawer-content"

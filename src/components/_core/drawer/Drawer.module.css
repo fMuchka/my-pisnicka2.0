@@ -21,6 +21,7 @@
   justify-content: center;
   z-index: 1000;
   pointer-events: none;
+  transition: padding-bottom var(--transition-fast);
 }
 
 .positioner[hidden] {
@@ -32,7 +33,8 @@
   box-sizing: border-box;
   width: 100%;
   max-width: 480px;
-  max-height: min(85vh, 720px);
+  /* % of the positioner, so the sheet also shrinks by the keyboard inset padding. */
+  max-height: min(85%, 720px);
   overflow-y: auto;
   background: var(--surface-raised);
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
