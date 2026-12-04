@@ -44,7 +44,6 @@ export function UserOptions() {
   ];
 
   if (!isAuthenticated) {
-    // TODO: Open LoginDialog in place once it is ported; the Login page stands in for it.
     return (
       <Button
         className={styles.userTrigger}
