@@ -19,7 +19,6 @@ export default defineConfig(() =>
           '**/dist/**',
           '**/tests/e2e/**', // Exclude Playwright E2E tests
           '**/tests/firestore/**', // Needs the emulator; run with npm run test:rules
-          '**/legacy-vue/**', // Unported Vue reference code, not part of the build
           '**/.{idea,git,cache,output,temp}/**',
         ],
         coverage: {
@@ -28,7 +27,6 @@ export default defineConfig(() =>
           exclude: [
             'node_modules/',
             'dist/',
-            'legacy-vue/',
             '**/*.config.*',
             '**/test-utils/**',
             '**/__mocks__/**',

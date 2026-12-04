@@ -13,7 +13,7 @@ import noRawCssVar from './eslint-rules/no-raw-css-var.js';
 export default [
   {
     // Unported Vue code, kept only as a reference while pages and features move to React.
-    ignores: ['legacy-vue/**', 'dist/**', 'dev-dist/**', 'coverage/**', 'storybook-static/**'],
+    ignores: ['dist/**', 'dev-dist/**', 'coverage/**', 'storybook-static/**'],
   },
   js.configs.recommended,
   reactHooks.configs.flat.recommended,
