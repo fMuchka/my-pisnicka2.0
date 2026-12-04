@@ -9,6 +9,9 @@ import { byArtistThenTitle } from '../../../../components/song-list/SongList';
 import type { Song } from '../../../../lib/song';
 import { formatSongCount, matchesQuery } from '../../filter';
 import styles from './AddSongsDrawer.module.css';
+import { useVirtualizedList } from '../../../../hooks/useVirtualizedList';
+
+const getSongKey = (song: Song) => song.id;
 
 type AddSongsDrawerProps = {
   playlistName: string;
@@ -30,7 +33,12 @@ export function AddSongsDrawer({
   const [isAdding, setIsAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const visibleSongs = songs.filter((song) => matchesQuery(song, query)).sort(byArtistThenTitle);
+  const matchingSongs = songs.filter((song) => matchesQuery(song, query)).sort(byArtistThenTitle);
+  const { containerRef, rowProps, rows, topSpacer, bottomSpacer } = useVirtualizedList({
+    items: matchingSongs,
+    getKey: getSongKey,
+    estimateHeight: 44,
+  });
 
   const togglePicked = (songId: string, isPicked: boolean) =>
     setPickedIds((ids) => (isPicked ? [...ids, songId] : ids.filter((id) => id !== songId)));
@@ -69,15 +77,24 @@ export function AddSongsDrawer({
         aria-label="Hledat interpreta nebo píseň"
       />
 
-      {visibleSongs.length === 0 ? (
+      {matchingSongs.length === 0 ? (
         <p className={styles.empty}>{emptyText}</p>
       ) : (
         <ul
           className={styles.songs}
           aria-label="Písně"
+          ref={containerRef}
         >
-          {visibleSongs.map((song) => (
-            <li key={song.id}>
+          <li
+            aria-hidden
+            style={{ height: topSpacer }}
+          />
+          {rows.map(({ item: song, key }) => (
+            <li
+              key={key}
+              {...rowProps(key)}
+              className={styles.row}
+            >
               <Checkbox
                 label={`${song.artist} – ${song.title}`}
                 checked={pickedIds.includes(song.id)}
@@ -85,6 +102,10 @@ export function AddSongsDrawer({
               />
             </li>
           ))}
+          <li
+            aria-hidden
+            style={{ height: bottomSpacer }}
+          />
         </ul>
       )}
 

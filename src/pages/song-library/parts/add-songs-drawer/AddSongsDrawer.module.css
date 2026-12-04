@@ -1,6 +1,4 @@
 .songs {
-  display: flex;
-  flex-direction: column;
   /* Shrinks to whatever height the drawer has left, so only the list scrolls, not the drawer too. */
   min-height: 0;
   margin: 0;
@@ -9,8 +7,9 @@
   list-style: none;
 }
 
-.songs > li + li {
-  border-top: 1px solid var(--border-soft);
+/* A shadow, not a border, so every row stays the same height for the virtualized list. */
+.row + .row {
+  box-shadow: inset 0 1px 0 var(--border-soft);
 }
 
 .empty {
