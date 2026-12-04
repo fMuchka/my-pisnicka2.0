@@ -65,7 +65,7 @@ export const routes: RouteObject[] = [
       {
         path: Routes.SessionList,
         loader: requireHost,
-        lazy: page(() => import('../pages/SessionList')),
+        lazy: page(() => import('../pages/session-list/SessionList')),
       },
     ],
   },
