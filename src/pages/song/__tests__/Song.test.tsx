@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes as RouterRoutes, useLocation } from 'react-
 import type { Song as SongModel } from '../../../lib/song';
 import { usePageNavigationState } from '../../../hooks/usePageNavigation';
 import Routes from '../../../router/Routes';
+import { useSessionStore } from '../../../stores/session';
 import {
   DEFAULT_FEATURE_PREFERENCES,
   useFeaturePreferences,
@@ -33,6 +34,13 @@ vi.mock('../../../hooks/useAuth', () => ({ useAuth: () => ({ ...auth }) }));
 vi.mock('../saveSong', () => save);
 vi.mock('../useSongTags', () => ({ useSongTags: () => ({ isLoading: false, tags: ['folk'] }) }));
 vi.mock('../useTagSuggestions', () => ({ useTagSuggestions: () => [] }));
+
+const sessionApi = vi.hoisted(() => ({ updateActiveSongId: vi.fn() }));
+
+vi.mock('../../../lib/session', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/session')>()),
+  updateActiveSongId: sessionApi.updateActiveSongId,
+}));
 
 function LocationDisplay() {
   return <span data-testid="location">{useLocation().pathname}</span>;
@@ -287,5 +295,51 @@ describe('Song page', () => {
     await user.click(screen.getByRole('button', { name: 'Zrušit' }));
 
     expect(screen.getByTestId('location')).toHaveTextContent(Routes.SongLibrary);
+  });
+
+  describe('in a session', () => {
+    const hostedSession = { id: 'sess-1', hostId: 'owner', pin: '1234', isActive: true };
+
+    beforeEach(() => {
+      sessionApi.updateActiveSongId.mockReset();
+      sessionApi.updateActiveSongId.mockResolvedValue(undefined);
+      useSessionStore.getState().clearSession();
+    });
+
+    it('tells the session which song the host started playing', async () => {
+      useSessionStore.getState().setSessionDetails(hostedSession);
+      const user = userEvent.setup();
+      renderSong();
+
+      await user.click(screen.getByRole('button', { name: 'Hrát' }));
+
+      expect(sessionApi.updateActiveSongId).toHaveBeenCalledWith('s1', 'sess-1');
+    });
+
+    it('keeps playing when the session cannot be updated', async () => {
+      useSessionStore.getState().setSessionDetails(hostedSession);
+      sessionApi.updateActiveSongId.mockRejectedValue(new Error('offline'));
+      const user = userEvent.setup();
+      renderSong();
+
+      await user.click(screen.getByRole('button', { name: 'Hrát' }));
+
+      expect(screen.getByRole('toolbar', { name: 'Přehrávání' })).toBeInTheDocument();
+    });
+
+    it('leaves the session alone for a guest or a closed session', async () => {
+      const user = userEvent.setup();
+      useSessionStore.getState().setSessionDetails({ ...hostedSession, hostId: 'someone-else' });
+      const { unmount } = renderSong();
+
+      await user.click(screen.getByRole('button', { name: 'Hrát' }));
+      unmount();
+
+      useSessionStore.getState().setSessionDetails({ ...hostedSession, isActive: false });
+      renderSong();
+      await user.click(screen.getByRole('button', { name: 'Hrát' }));
+
+      expect(sessionApi.updateActiveSongId).not.toHaveBeenCalled();
+    });
   });
 });

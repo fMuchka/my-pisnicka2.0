@@ -17,6 +17,7 @@ type SongViewProps = {
   onEdit?: () => void;
   /** Shows the add-to-playlist button when given. */
   onManagePlaylists?: () => void;
+  onStartPlay?: () => void;
 };
 
 /**
@@ -29,6 +30,7 @@ export function SongView({
   onTransposeChange,
   onEdit,
   onManagePlaylists,
+  onStartPlay,
 }: Readonly<SongViewProps>) {
   const [isPlaying, setIsPlaying] = useState(false);
   const stopPlaying = useCallback(() => setIsPlaying(false), []);
@@ -63,7 +65,10 @@ export function SongView({
           onTransposeChange={onTransposeChange}
           onEdit={onEdit}
           onManagePlaylists={onManagePlaylists}
-          onStartPlay={() => setIsPlaying(true)}
+          onStartPlay={() => {
+            setIsPlaying(true);
+            onStartPlay?.();
+          }}
         />
       )}
 

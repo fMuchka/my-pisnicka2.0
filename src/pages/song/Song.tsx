@@ -8,7 +8,9 @@ import { SongPlaylistsDrawer } from './parts/song-playlists-drawer/SongPlaylists
 import { SongView } from './parts/song-view/SongView';
 import { useAuth } from '../../hooks/useAuth';
 import { useSongDetail } from '../../hooks/useSongDetail';
+import { updateActiveSongId } from '../../lib/session';
 import Routes from '../../router/Routes';
+import { useSessionStore } from '../../stores/session';
 import { useSongSave } from './useSongSave';
 import styles from './Song.module.css';
 
@@ -27,6 +29,14 @@ export default function Song() {
   const [isPlaylistsOpen, setIsPlaylistsOpen] = useState(false);
 
   const canEdit = song?.ownerId === user?.uid;
+
+  // The Firestore rules let only the host set the session's playing song.
+  const hostedSessionId = useSessionStore((state) => {
+    const session = state.sessionDetails;
+    return session && session.isActive !== false && session.hostId === user?.uid
+      ? session.id
+      : null;
+  });
 
   const leaveEditor = () => {
     clearSaveError();
@@ -83,6 +93,12 @@ export default function Song() {
         onTransposeChange={setTranspose}
         onEdit={canEdit ? () => setIsEditing(true) : undefined}
         onManagePlaylists={user != null && !isGuest ? () => setIsPlaylistsOpen(true) : undefined}
+        onStartPlay={
+          hostedSessionId
+            ? // A failure only leaves guests' "Co to hraje?" behind; not worth interrupting play.
+              () => void updateActiveSongId(song.id, hostedSessionId).catch(() => {})
+            : undefined
+        }
       />
 
       {isPlaylistsOpen && (
