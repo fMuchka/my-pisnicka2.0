@@ -49,7 +49,7 @@ export const routes: RouteObject[] = [
         loader: requireHostOrSessionGuest,
         lazy: page(() => import('../pages/settings/Settings')),
       },
-      { path: Routes.Join, lazy: page(() => import('../pages/Join')) },
+      { path: Routes.Join, lazy: page(() => import('../pages/join/Join')) },
       {
         path: Routes.SongLibrary,
         loader: requireHost,
