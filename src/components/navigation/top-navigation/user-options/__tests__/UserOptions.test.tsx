@@ -85,4 +85,16 @@ describe('UserOptions', () => {
     expect(auth.logout).toHaveBeenCalledOnce();
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(Routes.Login));
   });
+
+  it('opens the change password drawer from the menu', async () => {
+    const user = userEvent.setup();
+    auth.user = { email: 'jana@example.com' };
+    auth.isAuthenticated = true;
+    renderUserOptions();
+
+    await user.click(trigger());
+    await user.click(await screen.findByRole('menuitem', { name: 'Změnit heslo' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Změnit heslo' })).toBeInTheDocument();
+  });
 });
