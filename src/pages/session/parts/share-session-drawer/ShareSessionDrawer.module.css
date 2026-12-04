@@ -1,0 +1,18 @@
+.share-view {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 120px;
+  padding: var(--space-xs) 0;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 560px) {
+  .actions > * {
+    flex: 1;
+  }
+}
