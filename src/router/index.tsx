@@ -61,7 +61,7 @@ export const routes: RouteObject[] = [
         lazy: page(() => import('../pages/song/Song')),
       },
       { path: Routes.Song, lazy: page(() => import('../pages/song/Song')) },
-      { path: Routes.Session, lazy: page(() => import('../pages/Session')) },
+      { path: Routes.Session, lazy: page(() => import('../pages/session/Session')) },
       {
         path: Routes.SessionList,
         loader: requireHost,
