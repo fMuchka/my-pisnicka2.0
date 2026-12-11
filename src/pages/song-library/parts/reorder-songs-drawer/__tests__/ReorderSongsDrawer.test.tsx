@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PlaylistEntry } from '../../../playlistEntries';
 import { ReorderSongsDrawer } from '../ReorderSongsDrawer';
@@ -31,7 +31,25 @@ const renderDrawer = (onSave = vi.fn().mockResolvedValue(undefined)) => {
 const shownTitles = () =>
   within(screen.getByRole('list', { name: 'Písně' }))
     .getAllByRole('listitem')
-    .map((item) => item.querySelector('span:nth-child(2) > span')?.textContent);
+    .map((item) => item.querySelector('.song-title')?.textContent);
+
+const shownPositions = () =>
+  within(screen.getByRole('list', { name: 'Písně' }))
+    .getAllByRole('listitem')
+    .map((item) => item.querySelector('.position')?.textContent);
+
+const ROW_HEIGHT = 50;
+
+// jsdom has no layout, so each row gets a fixed height, stacked from the top of the list.
+const stubRowLayout = () =>
+  within(screen.getByRole('list', { name: 'Písně' }))
+    .getAllByRole('listitem')
+    .forEach((item, index) => {
+      Object.defineProperty(item, 'offsetTop', { configurable: true, value: index * ROW_HEIGHT });
+      Object.defineProperty(item, 'offsetHeight', { configurable: true, value: ROW_HEIGHT });
+    });
+
+const dragHandle = (index: number) => screen.getAllByTestId('drag-handle')[index]!;
 
 describe('ReorderSongsDrawer', () => {
   it('moves songs up and down, then saves the new order', async () => {
@@ -61,6 +79,50 @@ describe('ReorderSongsDrawer', () => {
 
     await user.click(screen.getByRole('button', { name: 'Uložit pořadí' }));
     expect(onSave).toHaveBeenCalledWith(['r2', 'r3', 'r1']);
+  });
+
+  it('drags a song by its handle to a new place, then saves the new order', async () => {
+    const user = userEvent.setup();
+    const { onSave } = renderDrawer();
+    stubRowLayout();
+
+    fireEvent.pointerDown(dragHandle(0), { button: 0, clientY: 25 });
+    fireEvent.pointerMove(window, { clientY: 25 + 2 * ROW_HEIGHT });
+    expect(shownPositions()).toEqual(['3.', '1.', '2.']);
+    fireEvent.pointerUp(window);
+    expect(shownTitles()).toEqual(['Home', 'Amerika', 'Vlaštovky']);
+    expect(shownPositions()).toEqual(['1.', '2.', '3.']);
+
+    stubRowLayout();
+    fireEvent.pointerDown(dragHandle(2), { button: 0, clientY: 125 });
+    fireEvent.pointerMove(window, { clientY: 0 });
+    fireEvent.pointerUp(window);
+    expect(shownTitles()).toEqual(['Vlaštovky', 'Home', 'Amerika']);
+
+    stubRowLayout();
+    fireEvent.pointerDown(dragHandle(2), { button: 0, clientY: 125 });
+    fireEvent.pointerMove(window, { clientY: 125 - 1.2 * ROW_HEIGHT });
+    fireEvent.pointerUp(window);
+    expect(shownTitles()).toEqual(['Vlaštovky', 'Amerika', 'Home']);
+
+    await user.click(screen.getByRole('button', { name: 'Uložit pořadí' }));
+    expect(onSave).toHaveBeenCalledWith(['r1', 'r3', 'r2']);
+  });
+
+  it('keeps the order when a drag does not pass the middle of the next song, or is cancelled', () => {
+    renderDrawer();
+    stubRowLayout();
+
+    fireEvent.pointerDown(dragHandle(0), { button: 0, clientY: 25 });
+    fireEvent.pointerMove(window, { clientY: 25 + 0.4 * ROW_HEIGHT });
+    fireEvent.pointerUp(window);
+
+    fireEvent.pointerDown(dragHandle(0), { button: 0, clientY: 25 });
+    fireEvent.pointerMove(window, { clientY: 25 + 2 * ROW_HEIGHT });
+    fireEvent.pointerCancel(window);
+
+    expect(shownTitles()).toEqual(['Vlaštovky', 'Home', 'Amerika']);
+    expect(screen.getByRole('button', { name: 'Uložit pořadí' })).toBeDisabled();
   });
 
   it('stays open with an error when saving fails', async () => {

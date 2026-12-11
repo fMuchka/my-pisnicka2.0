@@ -1,11 +1,13 @@
-import { ArrowDown, ArrowDownAZ, ArrowUp, ArrowUpDown } from 'lucide-react';
+import { ArrowDown, ArrowDownAZ, ArrowUp, ArrowUpDown, GripVertical } from 'lucide-react';
 import { useState } from 'react';
 import Button from '../../../../components/_core/button/Button';
 import Drawer from '../../../../components/_core/drawer/Drawer';
 import ErrorMessage from '../../../../components/_core/error-message/ErrorMessage';
 import { byArtistThenTitle } from '../../../../components/song-list/SongList';
+import { classNames } from '../../../../lib/classNames';
 import type { PlaylistEntry } from '../../playlistEntries';
 import styles from './ReorderSongsDrawer.module.css';
+import { useDragReorder } from './useDragReorder';
 
 type ReorderSongsDrawerProps = {
   playlistName: string;
@@ -21,7 +23,7 @@ const moveItem = <T,>(items: T[], from: number, to: number) => {
   return next;
 };
 
-/** Moves songs up and down, or sorts them by artist and title, and saves the order at once. */
+/** Reorders songs by dragging, the arrows or sorting by artist and title, and saves at once. */
 export function ReorderSongsDrawer({
   playlistName,
   entries,
@@ -33,6 +35,11 @@ export function ReorderSongsDrawer({
   const [error, setError] = useState<string | null>(null);
 
   const isUnchanged = order.every((entry, index) => entry === entries[index]);
+
+  const { listRef, draggedIndex, startDrag, getRowStyle, getPreviewIndex } =
+    useDragReorder<HTMLOListElement>((from, to) =>
+      setOrder((current) => moveItem(current, from, to))
+    );
 
   const sortAlphabetically = () =>
     setOrder((current) => current.toSorted((a, b) => byArtistThenTitle(a.song, b.song)));
@@ -70,19 +77,29 @@ export function ReorderSongsDrawer({
       />
 
       <ol
-        className={styles.songs}
+        ref={listRef}
+        className={classNames(styles.songs, draggedIndex !== null && styles.songsDragging)}
         aria-label="Písně"
       >
         {order.map((entry, index) => (
           <li
             key={entry.songRef.id}
-            className={styles.song}
+            className={classNames(styles.song, index === draggedIndex && styles.songDragged)}
+            style={getRowStyle(index)}
           >
+            <span
+              className={styles.dragHandle}
+              data-testid="drag-handle"
+              aria-hidden="true"
+              onPointerDown={startDrag(index)}
+            >
+              <GripVertical />
+            </span>
             <span
               className={styles.position}
               aria-hidden="true"
             >
-              {index + 1}.
+              {getPreviewIndex(index) + 1}.
             </span>
             <span className={styles.songText}>
               <span className={styles.songTitle}>{entry.song.title}</span>
