@@ -15,6 +15,8 @@ const PROJECT_ID = process.env.FIREBASE_PROJECT_ID ?? 'my-pisnicka';
 const FIRESTORE = 'http://127.0.0.1:8080';
 const AUTH = 'http://127.0.0.1:9099';
 const SONG_COUNT = 220;
+// Long enough that the playlist order drawer has to scroll, even on a tall screen.
+const LONG_PLAYLIST_SIZE = 40;
 const OWNER_EMAILS = ['admin@mypisnicka.com', 'test@mypisnicka.com'];
 
 // Fixed seed so every run produces the same songs.
@@ -389,6 +391,7 @@ const main = async () => {
   const artistPool = [...weighted(CZECH_ARTISTS, 'cs'), ...weighted(ENGLISH_ARTISTS, 'en')];
   const writes = TAGS.map((value, index) => setDoc(`songCategories/${tagIds[index]}`, { value }));
   const usedTitles = new Set();
+  const adminSongIds = [];
 
   for (let index = 0; index < SONG_COUNT; index++) {
     // Every artist gets their weight's worth of songs first, the rest is random.
@@ -406,6 +409,7 @@ const main = async () => {
     const ownerId = chance(0.8) ? adminId : otherId;
     const createdAt = new Date(Date.UTC(2025, 0, 1) + Math.floor(random() * 600) * 86_400_000);
     const tags = tagIds.filter(() => chance(0.18)).slice(0, 3);
+    if (ownerId === adminId) adminSongIds.push(id);
 
     writes.push(
       setDoc(`songs/${id}`, {
@@ -426,13 +430,35 @@ const main = async () => {
     );
   }
 
+  // Built after the songs and without random(), so adding it left the seeded songs unchanged.
+  const playlistId = 'seed-playlist-long';
+  const playlistCreatedAt = new Date(Date.UTC(2026, 0, 1));
+  writes.push(
+    setDoc(`playlists/${playlistId}`, {
+      name: 'Celý večer u ohně',
+      ownerId: adminId,
+      visibility: 'private',
+      createdAt: playlistCreatedAt,
+      updatedAt: playlistCreatedAt,
+    }),
+    ...adminSongIds.slice(0, LONG_PLAYLIST_SIZE).map((sourceSongId, position) =>
+      setDoc(`playlists/${playlistId}/songs/seed-ref-${String(position + 1).padStart(3, '0')}`, {
+        sourceSongId,
+        position,
+        addedAt: playlistCreatedAt,
+      })
+    )
+  );
+
   // The emulator, like Firestore, takes at most 500 writes per commit.
   for (let start = 0; start < writes.length; start += 500) {
     await commit(writes.slice(start, start + 500));
   }
 
   const artists = new Set(artistPool.map((artist) => artist.name));
-  console.log(`Seeded ${SONG_COUNT} songs by ${artists.size} artists and ${TAGS.length} tags.`);
+  console.log(
+    `Seeded ${SONG_COUNT} songs by ${artists.size} artists, ${TAGS.length} tags and a ${LONG_PLAYLIST_SIZE}-song playlist.`
+  );
 };
 
 main().catch((error) => {
