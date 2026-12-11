@@ -164,6 +164,27 @@ describe('ReorderSongsDrawer', () => {
     expect(shownTitles()).toEqual(['Home', 'Amerika', 'Vlaštovky']);
   });
 
+  it('scrolls the list up while a song is held near its top edge, up to the first song', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    renderDrawer();
+    stubRowLayout();
+    const list = stubListViewport(2 * ROW_HEIGHT, ROW_HEIGHT);
+    const lastRow = within(list).getAllByRole('listitem')[2]!;
+
+    fireEvent.pointerDown(dragHandle(2), { button: 0, clientY: 75 });
+    fireEvent.pointerMove(window, { clientY: 1 });
+    expect(shownPositions()).toEqual(['1.', '3.', '2.']);
+
+    act(() => vi.advanceTimersByTime(200));
+    expect(list.scrollTop).toBe(0);
+    expect(shownPositions()).toEqual(['2.', '3.', '1.']);
+    // The pointer is now further up than the list's first song: the row stops at the top.
+    expect(lastRow.style.transform).toBe(`translateY(${-2 * ROW_HEIGHT}px)`);
+
+    fireEvent.pointerUp(window);
+    expect(shownTitles()).toEqual(['Amerika', 'Vlaštovky', 'Home']);
+  });
+
   it('scrolls a list shorter than both edge zones down when held in its lower half', () => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
     renderDrawer();
