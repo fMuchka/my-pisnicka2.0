@@ -26,11 +26,13 @@ const MAX_SCROLL_PER_FRAME = 12;
 /** Pixels to scroll the list this frame: up near its top, down near its bottom, faster closer in. */
 const getScrollStep = (list: HTMLElement, clientY: number) => {
   const { top, bottom } = list.getBoundingClientRect();
-  const speed = (depth: number) =>
-    Math.ceil((Math.min(depth, SCROLL_EDGE) / SCROLL_EDGE) * MAX_SCROLL_PER_FRAME);
+  // At most half the list each, so on a short list the top and bottom zones don't overlap.
+  const edge = Math.min(SCROLL_EDGE, (bottom - top) / 2);
+  if (edge <= 0) return 0;
+  const speed = (depth: number) => Math.ceil((Math.min(depth, edge) / edge) * MAX_SCROLL_PER_FRAME);
 
-  if (clientY < top + SCROLL_EDGE) return -speed(top + SCROLL_EDGE - clientY);
-  if (clientY > bottom - SCROLL_EDGE) return speed(clientY - bottom + SCROLL_EDGE);
+  if (clientY < top + edge) return -speed(top + edge - clientY);
+  if (clientY > bottom - edge) return speed(clientY - bottom + edge);
   return 0;
 };
 

@@ -51,6 +51,23 @@ const stubRowLayout = () =>
 
 const dragHandle = (index: number) => screen.getAllByTestId('drag-handle')[index]!;
 
+// Shows `height` pixels of the list from the top of the viewport, scrolled to `scrollTop`,
+// which stays between 0 and the end of the rows as on a real element.
+const stubListViewport = (height: number, scrollTop = 0) => {
+  const list = screen.getByRole('list', { name: 'Písně' });
+  const maxScrollTop = entries.length * ROW_HEIGHT - height;
+  let value = scrollTop;
+  list.getBoundingClientRect = () => DOMRect.fromRect({ y: 0, height });
+  Object.defineProperty(list, 'scrollTop', {
+    configurable: true,
+    get: () => value,
+    set: (next: number) => {
+      value = Math.min(Math.max(next, 0), maxScrollTop);
+    },
+  });
+  return list;
+};
+
 describe('ReorderSongsDrawer', () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -133,9 +150,7 @@ describe('ReorderSongsDrawer', () => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
     renderDrawer();
     stubRowLayout();
-    const list = screen.getByRole('list', { name: 'Písně' });
-    list.getBoundingClientRect = () => DOMRect.fromRect({ y: 0, height: 2 * ROW_HEIGHT });
-    Object.defineProperty(list, 'scrollTop', { configurable: true, writable: true, value: 0 });
+    const list = stubListViewport(2 * ROW_HEIGHT);
 
     fireEvent.pointerDown(dragHandle(0), { button: 0, clientY: 25 });
     fireEvent.pointerMove(window, { clientY: 2 * ROW_HEIGHT - 1 });
@@ -147,6 +162,20 @@ describe('ReorderSongsDrawer', () => {
 
     fireEvent.pointerUp(window);
     expect(shownTitles()).toEqual(['Home', 'Amerika', 'Vlaštovky']);
+  });
+
+  it('scrolls a list shorter than both edge zones down when held in its lower half', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    renderDrawer();
+    stubRowLayout();
+    const list = stubListViewport(60);
+
+    fireEvent.pointerDown(dragHandle(0), { button: 0, clientY: 25 });
+    fireEvent.pointerMove(window, { clientY: 40 });
+    act(() => vi.advanceTimersByTime(200));
+
+    expect(list.scrollTop).toBeGreaterThan(0);
+    fireEvent.pointerUp(window);
   });
 
   it('stays open with an error when saving fails', async () => {
