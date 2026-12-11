@@ -385,13 +385,35 @@ const TAGS = [
   'Ukulele',
 ];
 
+const longPlaylistWrites = (ownerId, songIds) => {
+  const playlistId = 'seed-playlist-long';
+  const createdAt = new Date(Date.UTC(2026, 0, 1));
+
+  return [
+    setDoc(`playlists/${playlistId}`, {
+      name: 'Celý večer u ohně',
+      ownerId,
+      visibility: 'private',
+      createdAt,
+      updatedAt: createdAt,
+    }),
+    ...songIds.slice(0, LONG_PLAYLIST_SIZE).map((sourceSongId, position) =>
+      setDoc(`playlists/${playlistId}/songs/seed-ref-${String(position + 1).padStart(3, '0')}`, {
+        sourceSongId,
+        position,
+        addedAt: createdAt,
+      })
+    ),
+  ];
+};
+
 const main = async () => {
   const [adminId, otherId = adminId] = await findOwnerIds();
   const tagIds = TAGS.map((_, index) => `seed-tag-${String(index + 1).padStart(2, '0')}`);
   const artistPool = [...weighted(CZECH_ARTISTS, 'cs'), ...weighted(ENGLISH_ARTISTS, 'en')];
   const writes = TAGS.map((value, index) => setDoc(`songCategories/${tagIds[index]}`, { value }));
   const usedTitles = new Set();
-  const adminSongIds = [];
+  const songs = [];
 
   for (let index = 0; index < SONG_COUNT; index++) {
     // Every artist gets their weight's worth of songs first, the rest is random.
@@ -409,7 +431,7 @@ const main = async () => {
     const ownerId = chance(0.8) ? adminId : otherId;
     const createdAt = new Date(Date.UTC(2025, 0, 1) + Math.floor(random() * 600) * 86_400_000);
     const tags = tagIds.filter(() => chance(0.18)).slice(0, 3);
-    if (ownerId === adminId) adminSongIds.push(id);
+    songs.push({ id, ownerId });
 
     writes.push(
       setDoc(`songs/${id}`, {
@@ -431,24 +453,8 @@ const main = async () => {
   }
 
   // Built after the songs and without random(), so adding it left the seeded songs unchanged.
-  const playlistId = 'seed-playlist-long';
-  const playlistCreatedAt = new Date(Date.UTC(2026, 0, 1));
-  writes.push(
-    setDoc(`playlists/${playlistId}`, {
-      name: 'Celý večer u ohně',
-      ownerId: adminId,
-      visibility: 'private',
-      createdAt: playlistCreatedAt,
-      updatedAt: playlistCreatedAt,
-    }),
-    ...adminSongIds.slice(0, LONG_PLAYLIST_SIZE).map((sourceSongId, position) =>
-      setDoc(`playlists/${playlistId}/songs/seed-ref-${String(position + 1).padStart(3, '0')}`, {
-        sourceSongId,
-        position,
-        addedAt: playlistCreatedAt,
-      })
-    )
-  );
+  const adminSongIds = songs.filter((song) => song.ownerId === adminId).map((song) => song.id);
+  writes.push(...longPlaylistWrites(adminId, adminSongIds));
 
   // The emulator, like Firestore, takes at most 500 writes per commit.
   for (let start = 0; start < writes.length; start += 500) {
