@@ -6,7 +6,15 @@ type Row = { top: number; height: number };
 /** `shift` is how far the rows between `from` and `to` step aside: the dragged row's height. */
 type Drag = { from: number; to: number; offset: number; shift: number };
 
-type DragSession = { from: number; startY: number; rows: Row[]; dragged: Row; maxOffset: number };
+/** `to` is kept here as well as in state, so a drop right after a move uses it before React renders it. */
+type DragSession = {
+  from: number;
+  to: number;
+  startY: number;
+  rows: Row[];
+  dragged: Row;
+  maxOffset: number;
+};
 
 const center = (row: Row) => row.top + row.height / 2;
 
@@ -52,11 +60,13 @@ export function useDragReorder<T extends HTMLElement>(onMove: (from: number, to:
       maxOffset
     );
     const to = getDropIndex(rows, from, center(dragged) + offset);
+    current.to = to;
     setDrag({ from, to, offset, shift: dragged.height });
   });
 
   const end = useEffectEvent((commit: boolean) => {
-    if (commit && drag && drag.from !== drag.to) onMove(drag.from, drag.to);
+    const current = session.current;
+    if (commit && current && current.from !== current.to) onMove(current.from, current.to);
     session.current = null;
     setDrag(null);
   });
@@ -112,6 +122,7 @@ export function useDragReorder<T extends HTMLElement>(onMove: (from: number, to:
 
     session.current = {
       from: index,
+      to: index,
       startY: event.clientY + list.scrollTop,
       rows,
       dragged,
