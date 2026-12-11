@@ -8,6 +8,7 @@ type Drag = { from: number; to: number; offset: number; shift: number };
 
 /** `to` is kept here as well as in state, so a drop right after a move uses it before React renders it. */
 type DragSession = {
+  pointerId: number;
   from: number;
   to: number;
   startY: number;
@@ -87,12 +88,19 @@ export function useDragReorder<T extends HTMLElement>(onMove: (from: number, to:
     };
     let frame = requestAnimationFrame(scrollNearEdge);
 
+    // Only the pointer that started the drag moves or drops it: a second finger is ignored.
+    const isDragPointer = (event: PointerEvent) => event.pointerId === session.current?.pointerId;
     const handleMove = (event: PointerEvent) => {
+      if (!isDragPointer(event)) return;
       clientY = event.clientY;
       moveTo(clientY);
     };
-    const handleUp = () => end(true);
-    const handleCancel = () => end(false);
+    const handleUp = (event: PointerEvent) => {
+      if (isDragPointer(event)) end(true);
+    };
+    const handleCancel = (event: PointerEvent) => {
+      if (isDragPointer(event)) end(false);
+    };
     window.addEventListener('pointermove', handleMove);
     window.addEventListener('pointerup', handleUp);
     window.addEventListener('pointercancel', handleCancel);
@@ -105,6 +113,11 @@ export function useDragReorder<T extends HTMLElement>(onMove: (from: number, to:
   }, [isDragging]);
 
   const startDrag = (index: number) => (event: ReactPointerEvent) => {
+    // A second finger on another handle must not take over the drag already under way.
+    if (session.current) {
+      event.stopPropagation();
+      return;
+    }
     const list = listRef.current;
     if (!list || event.button !== 0) return;
 
@@ -121,6 +134,7 @@ export function useDragReorder<T extends HTMLElement>(onMove: (from: number, to:
     event.preventDefault();
 
     session.current = {
+      pointerId: event.pointerId,
       from: index,
       to: index,
       startY: event.clientY + list.scrollTop,
