@@ -31,7 +31,6 @@ export function CookieNotice() {
             tvoje nastavení, jako motiv, barvu nebo velikost písma. Nastavení zůstane jen v tomhle
             prohlížeči: nepřenese se na jiné zařízení a smazáním dat prohlížeče zmizí.
           </p>
-          <br />
           <p>Neměříme tě, nesledujeme a nemáme reklamy. Volbu změníš kdykoli v Nastavení.</p>
         </div>
       </div>
