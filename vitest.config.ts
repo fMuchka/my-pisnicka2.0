@@ -9,11 +9,16 @@ export default defineConfig(() =>
         globals: true,
         environment: 'jsdom',
         setupFiles: './vitest.setup.ts',
-        css: true,
+        css: {
+          include: /.+/,
+          // Readable class names, so tests can assert on e.g. `checkbox--chip`.
+          modules: { classNameStrategy: 'non-scoped' },
+        },
         exclude: [
           '**/node_modules/**',
           '**/dist/**',
           '**/tests/e2e/**', // Exclude Playwright E2E tests
+          '**/tests/firestore/**', // Needs the emulator; run with npm run test:rules
           '**/.{idea,git,cache,output,temp}/**',
         ],
         coverage: {

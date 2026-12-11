@@ -1,0 +1,11 @@
+.general {
+  display: grid;
+  gap: var(--space-lg);
+}
+
+.goal {
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+}

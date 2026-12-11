@@ -5,14 +5,16 @@ import {
   Timestamp,
   addDoc,
   doc,
-  getDoc,
+  onSnapshot,
   updateDoc,
   type DocumentData,
+  type DocumentSnapshot,
+  type Unsubscribe,
   where,
   limit,
 } from 'firebase/firestore';
+import type { Instrument } from './chords/chords.database';
 import { db } from './firebase';
-import type { QueryDocumentSnapshot } from 'firebase/firestore/lite';
 
 export interface Song {
   id: string;
@@ -23,6 +25,7 @@ export interface Song {
   categories?: string[]; // Array of category ids from songCategories collection
   originalKey?: string;
   capo?: number;
+  instrument?: Instrument; // What the chords are written for; missing on older songs
   createdAt?: Timestamp; // Firestore Timestamp
   ownerId: string;
 }
@@ -36,6 +39,7 @@ export interface SongDocument {
   chords?: Song['chords'];
   originalKey?: Song['originalKey'];
   capo?: Song['capo'];
+  instrument?: Song['instrument'];
   createdAt?: Song['createdAt'];
   ownerId?: Song['ownerId'];
 }
@@ -72,6 +76,7 @@ export interface CreateSongInput {
   text?: string;
   chords?: string[];
   capo?: number;
+  instrument?: Instrument;
   ownerId: string;
 }
 
@@ -81,8 +86,12 @@ export interface UpdateSongInput {
   text?: string;
   chords?: string[];
   capo?: number;
+  instrument?: Instrument;
   ownerId: string;
 }
+
+const isInstrument = (value: unknown): value is Instrument =>
+  value === 'guitar' || value === 'ukulele';
 
 /**
  * Deterministic song selection for home screen.
@@ -123,10 +132,7 @@ export function selectHomeSongs(songs: Song[]): Song[] {
   return result;
 }
 
-const mapSongDoc = (
-  doc: QueryDocumentSnapshot<DocumentData, DocumentData>,
-  data: DocumentData
-): Song => {
+const mapSongDoc = (doc: Pick<DocumentSnapshot, 'id'>, data: DocumentData): Song => {
   const songDoc = data as SongDocument;
 
   return {
@@ -137,13 +143,14 @@ const mapSongDoc = (
     chords: songDoc.chords,
     originalKey: songDoc.originalKey ?? undefined,
     capo: songDoc.capo ?? undefined,
+    instrument: isInstrument(songDoc.instrument) ? songDoc.instrument : undefined,
     createdAt: songDoc.createdAt,
     ownerId: songDoc.ownerId ?? '',
   };
 };
 
 const mapSongListDoc = (
-  doc: QueryDocumentSnapshot<DocumentData, DocumentData>,
+  doc: Pick<DocumentSnapshot, 'id'>,
   data: DocumentData
 ): SongCatalogEntry => {
   const categories = Array.isArray(data.categories)
@@ -176,30 +183,76 @@ const normalizeCategoryIds = (categories?: Song['categories']) => {
   return [...uniqueIds];
 };
 
-export async function fetchAllSongs(): Promise<Song[]> {
-  const songsRef = collection(db, 'songs');
-  const q = query(songsRef);
+/** A song as the catalog lists it: everything but the text. */
+const catalogEntryToSong = (entry: SongCatalogEntry): Song => ({
+  id: entry.sourceSongId,
+  title: entry.title,
+  artist: entry.artist,
+  chords: entry.chords,
+  categories: entry.categories,
+  ownerId: entry.ownerId,
+});
 
-  const snapshot = await getDocs(q);
-  const allSongs = snapshot.docs.map((doc) => {
-    const data = doc.data();
-    return mapSongDoc(doc, data);
-  });
-
-  return allSongs;
+/** Keeps `onChange` up to date with every song in the catalog, without their texts. */
+export function subscribeToSongCatalog(
+  onChange: (songs: Song[]) => void,
+  onError: (error: Error) => void
+): Unsubscribe {
+  return onSnapshot(
+    collection(db, 'songCatalog'),
+    (snapshot) => {
+      onChange(
+        snapshot.docs
+          .map((snapshotDoc) => mapSongListDoc(snapshotDoc, snapshotDoc.data()))
+          .filter((entry) => typeof entry.sourceSongId === 'string' && entry.sourceSongId !== '')
+          .map(catalogEntryToSong)
+      );
+    },
+    onError
+  );
 }
 
-export async function fetchAllSongTitlesAndArtists() {
-  const songsRef = collection(db, 'songCatalog');
-  const q = query(songsRef);
+/**
+ * Keeps `onChange` up to date with the whole song: its text from `songs` and its title, artist
+ * and tags from the catalog, which is where those live. Calls back once both have arrived; with
+ * null when the song does not exist.
+ */
+export function subscribeToSong(
+  songId: Song['id'],
+  onChange: (song: Song | null) => void,
+  onError: (error: Error) => void
+): Unsubscribe {
+  let song: Song | null | undefined;
+  let entry: SongCatalogEntry | null | undefined;
 
-  const snapshot = await getDocs(q);
-  const allSongs = snapshot.docs.map((doc) => {
-    const data = doc.data();
-    return mapSongListDoc(doc, data);
-  });
+  const emit = () => {
+    if (song === undefined || entry === undefined) return;
+    onChange(song && entry ? { ...song, ...catalogEntryToSong(entry), text: song.text } : song);
+  };
 
-  return allSongs;
+  const stopSong = onSnapshot(
+    doc(db, 'songs', songId),
+    (snapshot) => {
+      song = snapshot.exists() ? mapSongDoc(snapshot, snapshot.data()) : null;
+      emit();
+    },
+    onError
+  );
+
+  const stopEntry = onSnapshot(
+    query(collection(db, 'songCatalog'), where('sourceSongId', '==', songId), limit(1)),
+    (snapshot) => {
+      const first = snapshot.docs[0];
+      entry = first ? mapSongListDoc(first, first.data()) : null;
+      emit();
+    },
+    onError
+  );
+
+  return () => {
+    stopSong();
+    stopEntry();
+  };
 }
 
 export async function fetchAllSongCategories(): Promise<SongCategory[]> {
@@ -323,6 +376,20 @@ export async function fetchSongCatalogEntryBySourceSongId(
   return mapSongListDoc(first, first.data());
 }
 
+/** Labels of the song's tags (its catalog entry's categories), in the entry's order. */
+export async function fetchSongTagLabels(sourceSongId: Song['id']): Promise<string[]> {
+  const entry = await fetchSongCatalogEntryBySourceSongId(sourceSongId);
+  if (!entry?.categories?.length) return [];
+
+  const labelsById = new Map(
+    (await fetchAllSongCategories()).map((category) => [category.id, category.value])
+  );
+
+  return entry.categories
+    .map((categoryId) => labelsById.get(categoryId))
+    .filter((label): label is string => label !== undefined);
+}
+
 export async function fetchAllUserSongs(ownerId: string): Promise<Song[]> {
   const songsRef = collection(db, 'songs');
   const q = query(songsRef, where('ownerId', '==', ownerId));
@@ -336,25 +403,13 @@ export async function fetchAllUserSongs(ownerId: string): Promise<Song[]> {
   return allSongs;
 }
 
-export async function fetchSongById(songId: string): Promise<Song | null> {
-  const songRef = doc(db, 'songs', songId);
-  const songSnapshot = await getDoc(songRef);
-
-  if (!songSnapshot.exists()) {
-    return null;
-  }
-
-  const data = songSnapshot.data();
-
-  return mapSongDoc(songSnapshot, data);
-}
-
 export const createSong = async (input: CreateSongInput): Promise<Song> => {
   const heavySongData: SongDocument = {
     text: input.text,
     createdAt: Timestamp.now(),
     ownerId: input.ownerId,
     ...(input.capo !== undefined ? { capo: input.capo } : {}),
+    ...(input.instrument !== undefined ? { instrument: input.instrument } : {}),
   };
 
   const songRef = await addDoc(collection(db, 'songs'), heavySongData);
@@ -366,6 +421,7 @@ export const createSong = async (input: CreateSongInput): Promise<Song> => {
     text: heavySongData.text,
     chords: input.chords,
     capo: input.capo,
+    instrument: input.instrument,
     createdAt: heavySongData.createdAt,
     ownerId: heavySongData.ownerId ?? input.ownerId,
   };
@@ -425,6 +481,7 @@ export const updateSong = async (songId: string, input: UpdateSongInput): Promis
     text: input.text,
     ownerId: input.ownerId,
     ...(input.capo !== undefined ? { capo: input.capo } : {}),
+    ...(input.instrument !== undefined ? { instrument: input.instrument } : {}),
   };
 
   await updateDoc(songRef, heavySongPatch as DocumentData);
@@ -436,6 +493,7 @@ export const updateSong = async (songId: string, input: UpdateSongInput): Promis
     text: heavySongPatch.text,
     chords: input.chords,
     capo: input.capo,
+    instrument: input.instrument,
     ownerId: heavySongPatch.ownerId ?? input.ownerId,
   };
 };

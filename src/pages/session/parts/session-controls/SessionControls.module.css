@@ -1,0 +1,27 @@
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.status {
+  margin: 0;
+  font: var(--text-caption);
+  color: var(--ink-muted);
+}
+
+.status:empty {
+  display: none;
+}
+
+@media (max-width: 560px) {
+  .buttons > * {
+    flex: 1;
+  }
+}

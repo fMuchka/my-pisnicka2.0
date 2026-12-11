@@ -1,0 +1,26 @@
+.description {
+  margin: 0;
+  font: var(--text-body);
+  color: var(--ink-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+}
+
+.delete-button,
+.delete-button:hover {
+  background: var(--danger-fill);
+  border-color: var(--danger-fill);
+  color: var(--on-danger);
+  box-shadow: none;
+}
+
+@media (max-width: 560px) {
+  .actions > * {
+    flex: 1;
+  }
+}
