@@ -10,6 +10,21 @@ type DragSession = { from: number; startY: number; rows: Row[]; dragged: Row; ma
 
 const center = (row: Row) => row.top + row.height / 2;
 
+/** How close to the list's top or bottom edge the pointer scrolls it, and how fast at most. */
+const SCROLL_EDGE = 48;
+const MAX_SCROLL_PER_FRAME = 12;
+
+/** Pixels to scroll the list this frame: up near its top, down near its bottom, faster closer in. */
+const getScrollStep = (list: HTMLElement, clientY: number) => {
+  const { top, bottom } = list.getBoundingClientRect();
+  const speed = (depth: number) =>
+    Math.ceil((Math.min(depth, SCROLL_EDGE) / SCROLL_EDGE) * MAX_SCROLL_PER_FRAME);
+
+  if (clientY < top + SCROLL_EDGE) return -speed(top + SCROLL_EDGE - clientY);
+  if (clientY > bottom - SCROLL_EDGE) return speed(clientY - bottom + SCROLL_EDGE);
+  return 0;
+};
+
 /** Where the dragged row lands: past every other row whose middle it has reached. */
 const getDropIndex = (rows: Row[], from: number, draggedCenter: number) => {
   // Reaching, not passing: the drag is clamped to the list, so with rows of one height the dragged
@@ -49,13 +64,30 @@ export function useDragReorder<T extends HTMLElement>(onMove: (from: number, to:
   useEffect(() => {
     if (!isDragging) return;
 
-    const handleMove = (event: PointerEvent) => moveTo(event.clientY);
+    let clientY: number | null = null;
+    // Runs every frame, not on pointermove: a pointer held still at the edge has to keep scrolling.
+    const scrollNearEdge = () => {
+      const list = listRef.current;
+      if (list && clientY !== null) {
+        const before = list.scrollTop;
+        list.scrollTop += getScrollStep(list, clientY);
+        if (list.scrollTop !== before) moveTo(clientY);
+      }
+      frame = requestAnimationFrame(scrollNearEdge);
+    };
+    let frame = requestAnimationFrame(scrollNearEdge);
+
+    const handleMove = (event: PointerEvent) => {
+      clientY = event.clientY;
+      moveTo(clientY);
+    };
     const handleUp = () => end(true);
     const handleCancel = () => end(false);
     window.addEventListener('pointermove', handleMove);
     window.addEventListener('pointerup', handleUp);
     window.addEventListener('pointercancel', handleCancel);
     return () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener('pointermove', handleMove);
       window.removeEventListener('pointerup', handleUp);
       window.removeEventListener('pointercancel', handleCancel);

@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PlaylistEntry } from '../../../playlistEntries';
 import { ReorderSongsDrawer } from '../ReorderSongsDrawer';
@@ -52,6 +52,10 @@ const stubRowLayout = () =>
 const dragHandle = (index: number) => screen.getAllByTestId('drag-handle')[index]!;
 
 describe('ReorderSongsDrawer', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('moves songs up and down, then saves the new order', async () => {
     const user = userEvent.setup();
     const { onSave, onClose } = renderDrawer();
@@ -123,6 +127,26 @@ describe('ReorderSongsDrawer', () => {
 
     expect(shownTitles()).toEqual(['Vlaštovky', 'Home', 'Amerika']);
     expect(screen.getByRole('button', { name: 'Uložit pořadí' })).toBeDisabled();
+  });
+
+  it('scrolls the list while a song is held near its bottom edge', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    renderDrawer();
+    stubRowLayout();
+    const list = screen.getByRole('list', { name: 'Písně' });
+    list.getBoundingClientRect = () => DOMRect.fromRect({ y: 0, height: 2 * ROW_HEIGHT });
+    Object.defineProperty(list, 'scrollTop', { configurable: true, writable: true, value: 0 });
+
+    fireEvent.pointerDown(dragHandle(0), { button: 0, clientY: 25 });
+    fireEvent.pointerMove(window, { clientY: 2 * ROW_HEIGHT - 1 });
+    expect(shownPositions()).toEqual(['2.', '1.', '3.']);
+
+    act(() => vi.advanceTimersByTime(200));
+    expect(list.scrollTop).toBeGreaterThan(0);
+    expect(shownPositions()).toEqual(['3.', '1.', '2.']);
+
+    fireEvent.pointerUp(window);
+    expect(shownTitles()).toEqual(['Home', 'Amerika', 'Vlaštovky']);
   });
 
   it('stays open with an error when saving fails', async () => {
